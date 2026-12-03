@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DevTrack — Development Opportunities</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<style>
+  :root {
+    --navy: #0D1F35; --navy2: #162C45; --gold: #C8993A; --gold-light: #F0D9A0;
+    --cream: #F7F4EE; --cream2: #EDE9E0; --text: #0D1F35; --text2: #5A6A7A; --text3: #8A9BAD;
+    --border: rgba(13,31,53,0.12); --border2: rgba(13,31,53,0.06);
+    --shadow: 0 4px 24px rgba(13,31,53,0.10); --shadow-sm: 0 2px 8px rgba(13,31,53,0.08);
+    --r: 10px; --r-sm: 6px; --sidebar-width: 400px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--text); }
+  .app { display: flex; height: 100vh; position: relative; }
+  .sidebar { width: var(--sidebar-width); flex-shrink: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid var(--border); z-index: 10; overflow: hidden; transition: width 0.25s ease; }
+  .sidebar.collapsed { width: 0; border-right: none; }
+  .map-wrap { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .map-area { flex: 1; position: relative; }
+  #map { width: 100%; height: 100%; background: #E5EAEF; }
+
+  .header { padding: 20px 20px 16px; border-bottom: 1px solid var(--border2); }
+  .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 22px; color: var(--navy); letter-spacing: -0.3px; }
+  .logo span { color: var(--gold); }
+  .search-wrap { position: relative; }
+  .search-wrap input { width: 100%; height: 38px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 12px 0 34px; font-size: 13px; font-family: inherit; background: var(--cream); color: var(--text); outline: none; transition: border-color 0.15s; }
+  .search-wrap input:focus { border-color: var(--navy); background: #fff; }
+  .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); opacity: 0.35; }
+
+  /* Filter bar: labels sit above controls; wraps instead of scrolling so nothing (incl. dropdown menus) is ever clipped */
+  .filter-bar { background: #fff; border-bottom: 1px solid var(--border); padding: 10px 24px 12px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 10px 26px; box-shadow: 0 1px 3px rgba(13,31,53,0.04); z-index: 1000; width: 100%; position: relative; transition: padding 0.25s ease; }
+  body.sidebar-hidden .filter-bar { padding-left: 52px; }
+  .filter-group { display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; }
+  .filter-controls { display: flex; align-items: center; gap: 6px; }
+  .filter-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text3); font-weight: 600; white-space: nowrap; padding-left: 2px; }
+  .filter-sep { color: var(--text3); font-size: 11px; }
+  .filter-combo .unit { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--text3); pointer-events: none; }
+  .filter-combo.has-value input { border-color: var(--gold); background: #fff; color: var(--navy); font-weight: 500; }
+  .filter-combo.has-value .caret { color: var(--gold); }
+  .filter-combo { position: relative; width: 78px; flex-shrink: 0; }
+  .filter-combo-wide { width: 150px; }
+  .filter-combo-months { width: 100px; }
+  .filter-combo-months input { padding-right: 46px; }
+  .filter-combo input[readonly] { cursor: pointer; }
+  .filter-combo input { width: 100%; height: 34px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 28px 0 10px; font-size: 12px; font-family: inherit; background: var(--cream); color: var(--text); outline: none; text-align: left; -moz-appearance: textfield; appearance: textfield; transition: border-color 0.15s, background 0.15s; }
+  .filter-combo input::-webkit-outer-spin-button, .filter-combo input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .filter-combo input:focus { border-color: var(--navy); background: #fff; }
+  .filter-combo input::placeholder { color: var(--text3); }
+  .filter-combo .caret { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text3); font-size: 10px; }
+  .filter-combo .dropdown-toggle { position: absolute; top: 0; bottom: 0; right: 0; width: 22px; background: transparent; border: none; cursor: pointer; }
+  .filter-combo-menu { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: #fff; border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: var(--shadow-sm); z-index: 1500; display: none; overflow: hidden; min-width: 100%; max-height: 220px; overflow-y: auto; }
+  .filter-combo-menu.show { display: block; }
+  .filter-combo-menu .opt { padding: 8px 12px; font-size: 12px; cursor: pointer; color: var(--text); transition: background 0.1s; white-space: nowrap; }
+  .filter-combo-menu .opt:hover { background: var(--cream); }
+  .filter-combo-menu .opt-clear { color: var(--gold); font-weight: 500; border-top: 1px solid var(--border2); }
+
+  .filter-clear { height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-sm); background: #fff; font-family: inherit; font-size: 12px; font-weight: 500; color: var(--text3); cursor: default; white-space: nowrap; transition: all 0.15s; }
+  .filter-clear.active { color: var(--gold); border-color: rgba(200,153,58,0.5); cursor: pointer; }
+  .filter-clear.active:hover { background: var(--gold); color: #fff; border-color: var(--gold); }
+
+  .sidebar-toggle { position: fixed; top: 50%; left: var(--sidebar-width); transform: translateY(-50%); background: var(--navy); color: #fff; border: none; width: 28px; height: 64px; border-radius: 0 var(--r-sm) var(--r-sm) 0; cursor: pointer; z-index: 9000; display: flex; align-items: center; justify-content: center; box-shadow: 3px 0 10px rgba(13,31,53,0.3); transition: background 0.15s, width 0.15s, left 0.25s ease; font-size: 16px; font-weight: 700; line-height: 1; padding: 0; font-family: inherit; }
+  .sidebar-toggle:hover { background: var(--navy2); width: 34px; }
+  body.sidebar-hidden .sidebar-toggle { left: 0; }
+
+  .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border2); }
+  .stat { padding: 12px 14px; border-right: 1px solid var(--border2); }
+  .stat:last-child { border-right: none; }
+  .stat-label { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); margin-bottom: 4px; font-weight: 500; }
+  .stat-val { font-size: 16px; font-weight: 600; color: var(--navy); }
+
+  .comp-list { flex: 1; overflow-y: auto; }
+  .comp-list::-webkit-scrollbar { width: 5px; }
+  .comp-list::-webkit-scrollbar-track { background: transparent; }
+  .comp-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .comp-item { padding: 14px 20px; border-bottom: 1px solid var(--border2); cursor: pointer; transition: background 0.1s; position: relative; }
+  .comp-item:hover { background: var(--cream); }
+  .comp-item.active { background: #EBF1F8; border-left: 3px solid var(--navy); padding-left: 17px; }
+  .comp-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; gap: 8px; }
+  .comp-name { font-size: 13px; font-weight: 600; color: var(--navy); line-height: 1.3; }
+  .comp-price-block { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
+  .comp-price { font-size: 13px; font-weight: 600; color: var(--gold); white-space: nowrap; }
+  .comp-ppu { font-size: 11px; font-weight: 500; color: var(--gold); white-space: nowrap; }
+  .comp-addr { font-size: 11px; color: var(--text2); margin-bottom: 6px; }
+  .comp-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+  .tag { font-size: 10px; font-weight: 500; padding: 2px 8px; border-radius: 99px; }
+  .tag-gray { background: var(--cream2); color: var(--text2); }
+  .tag-gold { background: #C8993A18; color: #8A6018; }
+  .empty-state { padding: 40px 20px; text-align: center; color: var(--text3); font-size: 13px; }
+
+  .actions-wrap { padding: 12px 20px; border-top: 1px solid var(--border2); display: flex; gap: 6px; flex-wrap: wrap; }
+  .action-btn { flex: 1 1 calc(50% - 3px); min-width: 0; height: 36px; border: none; border-radius: var(--r-sm); font-family: inherit; font-size: 11px; font-weight: 500; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; }
+  .action-btn.primary { background: var(--navy); color: #fff; }
+  .action-btn.primary:hover { background: var(--navy2); }
+  .action-btn.gold { background: var(--gold); color: #fff; }
+  .action-btn.gold:hover { background: #A87C28; }
+  .action-btn.outline { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+  .action-btn.outline:hover { background: var(--cream); border-color: var(--navy); }
+
+  .map-controls { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 500; }
+  .map-btn { width: 38px; height: 38px; background: #fff; border: 1px solid var(--border); border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: var(--shadow-sm); font-size: 16px; font-weight: 500; color: var(--navy); transition: all 0.15s; }
+  .map-btn:hover { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .map-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .map-btn-label { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
+
+  .subject-panel { position: absolute; top: 16px; left: 36px; background: #fff; border: 1px solid var(--border); border-radius: var(--r); padding: 12px 14px; box-shadow: var(--shadow-sm); z-index: 500; width: 280px; }
+  .subject-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); font-weight: 600; margin-bottom: 8px; }
+  .subject-input-row { display: flex; gap: 6px; }
+  .subject-input { flex: 1; height: 32px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 10px; font-size: 12px; font-family: inherit; background: var(--cream); color: var(--text); outline: none; }
+  .subject-input:focus { border-color: var(--navy); background: #fff; }
+  .subject-btn { height: 32px; padding: 0 12px; background: var(--navy); color: #fff; border: none; border-radius: var(--r-sm); font-size: 11px; font-weight: 500; cursor: pointer; font-family: inherit; }
+  .subject-btn:hover { background: var(--navy2); }
+  .subject-info { margin-top: 8px; font-size: 11px; color: var(--text2); display: none; }
+  .subject-info.show { display: block; }
+  .subject-info strong { color: var(--navy); }
+  .subject-clear { margin-left: 8px; color: var(--gold); cursor: pointer; font-weight: 500; }
+
+  .comp-marker { background: var(--navy); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.3); width: 14px; height: 14px; cursor: pointer; transition: transform 0.15s; }
+  .comp-marker:hover { transform: scale(1.4); }
+  .comp-marker.selected { background: var(--gold) !important; transform: scale(1.5); border-color: #fff; box-shadow: 0 0 0 4px rgba(200,153,58,0.3), 0 2px 8px rgba(0,0,0,0.3); }
+  .subject-marker { background: var(--gold); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 3px rgba(200,153,58,0.25), 0 2px 8px rgba(0,0,0,0.4); width: 22px; height: 22px; }
+
+  /* Cluster bubbles - the SVG inside handles all visuals; wrapper just needs to be transparent */
+  .ct-cluster-wrapper {
+    background: transparent !important;
+    border: none !important;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .ct-cluster-wrapper:hover { transform: scale(1.08); }
+
+  .leaflet-popup-content-wrapper { border-radius: var(--r) !important; padding: 0 !important; overflow: hidden; box-shadow: var(--shadow) !important; border: 1px solid var(--border); }
+  .leaflet-popup-content { margin: 0 !important; min-width: 280px; font-family: 'DM Sans', sans-serif; }
+  .leaflet-popup-tip { background: var(--navy); }
+  .leaflet-popup-close-button { font-size: 20px !important; padding: 6px 10px !important; color: #fff !important; opacity: 0.7; }
+  .leaflet-popup-close-button:hover { opacity: 1; }
+  .popup-header { background: var(--navy); color: #fff; padding: 14px 16px; }
+  .popup-name { font-size: 14px; font-weight: 600; margin-bottom: 4px; padding-right: 20px; line-height: 1.3; }
+  .popup-addr { font-size: 11px; opacity: 0.75; margin-bottom: 6px; }
+  .popup-meta-header { font-size: 11px; opacity: 0.85; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.15); }
+  .popup-meta-header strong { font-weight: 500; }
+  .popup-body { padding: 14px 16px; background: #fff; }
+  .popup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .popup-stat-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); margin-bottom: 2px; font-weight: 500; }
+  .popup-stat-val { font-size: 14px; font-weight: 600; color: var(--navy); }
+  .popup-meta { font-size: 11px; color: var(--text2); margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border2); line-height: 1.6; }
+  .popup-meta strong { color: var(--navy); font-weight: 500; }
+  .popup-notes { font-size: 11px; color: var(--text2); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border2); line-height: 1.45; font-style: italic; }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(13,31,53,0.5); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(2px); }
+  .modal { background: #fff; border-radius: 14px; padding: 28px; width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(13,31,53,0.25); }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .modal-title { font-family: 'DM Serif Display', serif; font-size: 22px; color: var(--navy); }
+  .modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text3); line-height: 1; padding: 0 8px; }
+  .modal-close:hover { color: var(--navy); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-field { display: flex; flex-direction: column; gap: 5px; }
+  .form-field.full { grid-column: 1 / -1; }
+  .form-field label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text2); }
+  .form-field input, .form-field select, .form-field textarea { font-family: inherit; font-size: 13px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 9px 12px; outline: none; background: var(--cream); color: var(--text); transition: border-color 0.15s; }
+  .form-field input:focus, .form-field select:focus, .form-field textarea:focus { border-color: var(--navy); background: #fff; }
+  .form-field textarea { resize: vertical; min-height: 70px; }
+  .form-section { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gold); font-weight: 600; grid-column: 1 / -1; margin-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border2); }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border2); }
+  .btn-cancel { background: none; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 18px; height: 40px; font-family: inherit; font-size: 13px; cursor: pointer; color: var(--text2); }
+  .btn-cancel:hover { background: var(--cream); }
+  .btn-save { background: var(--navy); color: #fff; border: none; border-radius: var(--r-sm); padding: 0 22px; height: 40px; font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 0.15s; }
+  .btn-save:hover { background: var(--navy2); }
+  .hint { font-size: 11px; color: var(--text3); margin-top: 3px; }
+  .csv-output { background: var(--cream); border-radius: var(--r-sm); padding: 14px; font-family: 'SF Mono', Menlo, Monaco, monospace; font-size: 11px; color: var(--text); white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow-y: auto; border: 1px solid var(--border); }
+
+  .pdf-comp-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--cream); margin-top: 8px; }
+  .pdf-comp-row { display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border2); font-size: 12px; gap: 10px; cursor: pointer; transition: background 0.1s; }
+  .pdf-comp-row:last-child { border-bottom: none; }
+  .pdf-comp-row:hover { background: #fff; }
+  .pdf-comp-row input[type="checkbox"] { margin: 0; width: 14px; height: 14px; cursor: pointer; flex-shrink: 0; accent-color: var(--navy); }
+  .pdf-comp-row .pdf-comp-name { font-weight: 500; color: var(--navy); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pdf-comp-row .pdf-comp-meta { color: var(--text2); font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+  .pdf-list-controls { display: flex; gap: 12px; font-size: 11px; margin-top: 6px; align-items: center; flex-wrap: wrap; }
+  .pdf-list-controls a { color: var(--gold); cursor: pointer; font-weight: 500; }
+  .pdf-list-controls a:hover { text-decoration: underline; }
+  .pdf-list-count { margin-left: auto; color: var(--text2); }
+
+  #pdfMapContainer { position: fixed; top: -9999px; left: -9999px; width: 1100px; height: 700px; z-index: -1; }
+
+  .loading-overlay { position: fixed; inset: 0; background: rgba(13,31,53,0.4); z-index: 10000; display: none; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
+  .loading-overlay.show { display: flex; }
+  .loading-box { background: #fff; padding: 28px 36px; border-radius: var(--r); box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px; }
+  .spinner { width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--navy); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .leaflet-control-attribution { font-size: 9px !important; background: rgba(255,255,255,0.7) !important; }
+
+  /* ---- shared refinements ---- */
+  body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  :root { --line: #E8E4DC; --fill: #F4F2ED; --gold-ink: #9A7224; }
+  .comp-item { padding: 12px 20px; border-bottom: 1px solid #F0EDE6; }
+  .comp-item.active { background: #F6F0E3; border-left: none; padding-left: 20px; box-shadow: inset 3px 0 0 var(--gold); }
+  .ci-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .ci-name { font-size: 13.5px; font-weight: 600; color: var(--navy); line-height: 1.3; }
+  .ci-price { font-size: 13.5px; font-weight: 600; color: var(--navy); white-space: nowrap; }
+  .ci-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .ci-ppu { font-size: 12px; font-weight: 600; color: var(--gold-ink); white-space: nowrap; }
+  .ci-meta { font-size: 11.5px; color: var(--text3); margin-top: 3px; }
+  .ci-cap { font-size: 11.5px; font-weight: 500; color: var(--text2); white-space: nowrap; margin-top: 3px; }
+  .stat-label { text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--text2); }
+  .stat-val { font-size: 17px; letter-spacing: -0.2px; }
+
+  .actions-wrap { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 8px; padding: 12px 20px 14px; }
+  .action-btn { height: 36px; font-size: 12px; border-radius: 8px; }
+  .action-btn.ghost { background: #fff; color: var(--navy); border: 1px solid var(--line); }
+  .action-btn.ghost:hover { border-color: var(--navy); }
+  .action-btn.primary { background: var(--navy); color: #fff; }
+
+  .map-controls { gap: 10px; }
+  .mc-group { display: flex; flex-direction: column; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(13,31,53,0.12); border: 1px solid rgba(13,31,53,0.08); }
+  .mc-group .map-btn { border: 0; border-radius: 0; box-shadow: none; width: 38px; height: 38px; }
+  .mc-group .map-btn + .map-btn { border-top: 1px solid var(--line); }
+  .map-btn.active { background: var(--navy); color: #fff; }
+
+  .popup-grid { gap: 12px 16px; }
+  .popup-stat-label { text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+  .popup-stat-val { font-size: 15px; }
+
+
+  /* ===== Design C — Navy panel: all controls in a dark sidebar, map gets the full height ===== */
+  :root { --sidebar-width: 400px; --dk-line: rgba(255,255,255,0.09); --dk-fill: rgba(255,255,255,0.07); --dk-text2: rgba(255,255,255,0.62); --dk-text3: rgba(255,255,255,0.42); }
+  .sidebar { background: var(--navy); color: #fff; border-right: 0; }
+  .logo { color: #fff; }
+  .header { padding: 20px 20px 14px; border-bottom: 0; }
+  .search-wrap input { height: 40px; border-radius: 8px; background: var(--dk-fill); border: 1px solid var(--dk-line); color: #fff; }
+  .search-wrap input::placeholder { color: var(--dk-text3); }
+  .search-wrap input:focus { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.35); }
+  .search-wrap svg { filter: invert(1); opacity: 0.45; }
+
+  .filter-bar { position: relative; z-index: 20; background: transparent; border: 0; box-shadow: none; width: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; padding: 2px 20px 16px; border-bottom: 1px solid var(--dk-line); }
+  body.sidebar-hidden .filter-bar { padding-left: 20px; }
+  .filter-group:first-child { grid-column: 1 / -1; }
+  .filter-group { gap: 6px; }
+  .filter-label { color: var(--dk-text3); text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 500; padding: 0; }
+  .filter-controls { width: 100%; }
+  .filter-combo, .filter-combo-months { flex: 1; width: auto; }
+  .filter-combo-wide { width: 100%; }
+  .filter-combo input { height: 34px; border-radius: 8px; background: var(--dk-fill); border: 1px solid var(--dk-line); color: #fff; }
+  .filter-combo input::placeholder { color: var(--dk-text3); }
+  .filter-combo input:focus { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.35); }
+  .filter-combo .caret, .filter-combo .unit, .filter-sep { color: var(--dk-text3); }
+  .filter-combo.has-value input { background: rgba(200,153,58,0.14); border-color: var(--gold); color: #fff; }
+  .filter-combo-menu { z-index: 30; }
+  .filter-label-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .filter-clear { height: auto; padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 500; color: var(--dk-text3); }
+  .filter-clear.active { color: var(--gold); cursor: pointer; }
+  .filter-clear.active:hover { background: none; color: #fff; text-decoration: underline; }
+  .filter-combo .unit { right: 24px; }
+  .filter-combo:has(.unit) input { padding-right: 38px; }
+
+  .stats-bar { border-bottom: 1px solid var(--dk-line); }
+  .stat { border-right: 1px solid var(--dk-line); padding: 12px 20px; }
+  .stat-label { color: var(--dk-text3); }
+  .stat-val { color: #fff; }
+  .comp-item { border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .comp-item:hover { background: rgba(255,255,255,0.04); }
+  .comp-item.active { background: rgba(200,153,58,0.13); }
+  .ci-name, .ci-price { color: #fff; }
+  .ci-sub { color: var(--dk-text2); }
+  .ci-ppu { color: var(--gold); }
+  .ci-meta { color: var(--dk-text3); }
+  .ci-cap { color: var(--dk-text2); }
+  .comp-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); }
+  .empty-state { color: var(--dk-text3); }
+  .actions-wrap { border-top: 1px solid var(--dk-line); }
+  .action-btn.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+  .action-btn.ghost:hover { border-color: #fff; background: rgba(255,255,255,0.05); }
+  .action-btn.primary { background: var(--gold); color: var(--navy); font-weight: 600; }
+  .action-btn.primary:hover { background: #D6A848; }
+
+  .sidebar-toggle { width: 18px; height: 52px; background: #fff; color: var(--navy); box-shadow: 2px 0 8px rgba(13,31,53,0.18); font-size: 14px; }
+  .sidebar-toggle:hover { width: 22px; background: var(--gold); color: var(--navy); }
+  .subject-panel { top: 16px; left: 34px; width: 320px; padding: 5px; border-radius: 10px; border-color: rgba(13,31,53,0.08); box-shadow: 0 2px 10px rgba(13,31,53,0.14); }
+  .subject-title { display: none; }
+  .subject-input { height: 34px; background: transparent; border: 0; font-size: 13px; }
+  .subject-btn { height: 34px; border-radius: 7px; padding: 0 14px; }
+  .subject-info { padding: 2px 8px 5px; }
+
+</style>
+<style>
+  /* DevTrack additions */
+  .comp-marker.t-mall { background: #0D1F35; }
+  .comp-marker.t-retail { background: #2F6FB0; }
+  .comp-marker.t-land { background: #4E8A5B; }
+  .comp-marker.t-office { background: #8A5BA8; }
+  .legend-dot { display:inline-block; width:10px; height:10px; border-radius:50%; border:1.5px solid #fff; margin-right:6px; vertical-align:-1px; }
+  .popup-zoning { font-size: 11.5px; color: var(--text2); margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border2); line-height: 1.5; }
+  .popup-zoning strong { color: var(--navy); font-weight: 600; }
+  .popup-hl-title { font-size: 10.5px; color: var(--text3); margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border2); font-weight: 500; }
+  .popup-hl { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--text); line-height: 1.45; }
+  .popup-hl li { margin: 3px 0; }
+  .popup-hl li.sub { list-style: none; margin-left: -4px; color: var(--text2); }
+  .popup-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border2); font-size: 12px; }
+  .popup-links a { color: #2F6FB0; font-weight: 600; text-decoration: none; }
+  .popup-links a:hover { text-decoration: underline; }
+  .leaflet-popup-content { max-height: 65vh; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<button class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()" title="Hide/show sidebar">‹</button>
+
+<div class="app">
+  <div class="sidebar" id="sidebar">
+    <div class="header">
+      <div class="header-top">
+        <div class="logo">Dev<span>Track</span></div>
+      </div>
+      <div class="search-wrap">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="4.5" stroke="#0D1F35" stroke-width="1.5"/><path d="M10 10l2.5 2.5" stroke="#0D1F35" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <input type="text" id="searchInput" placeholder="Search property, city, zoning, highlights...">
+      </div>
+    </div>
+    <div class="filter-bar">
+      <div class="filter-group">
+        <div class="filter-label-row"><span class="filter-label">State</span><button type="button" class="filter-clear" id="clearFiltersBtn" onclick="clearAllFilters()">Clear filters</button></div>
+        <div class="filter-controls">
+        <div class="filter-combo filter-combo-wide">
+          <input type="text" id="filterState" placeholder="All states" readonly autocomplete="off" onclick="toggleCombo('state', event)">
+          <span class="caret">▾</span>
+          <button class="dropdown-toggle" type="button" onclick="toggleCombo('state', event)" tabindex="-1"></button>
+          <div class="filter-combo-menu" id="menu-state"></div>
+        </div>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Asset type</span>
+        <div class="filter-controls">
+        <div class="filter-combo filter-combo-wide">
+          <input type="text" id="filterType" placeholder="All types" readonly autocomplete="off" onclick="toggleCombo('type', event)">
+          <span class="caret">▾</span>
+          <button class="dropdown-toggle" type="button" onclick="toggleCombo('type', event)" tabindex="-1"></button>
+          <div class="filter-combo-menu" id="menu-type"></div>
+        </div>
+        </div>
+      </div>
+    </div>
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="comp-list" id="compList"></div>
+    <div class="actions-wrap">
+      <button class="action-btn ghost" onclick="downloadCSV()">Export CSV</button>
+    </div>
+  </div>
+
+  <div class="map-wrap">
+    <div class="map-area">
+      <div id="map"></div>
+      <div class="subject-panel">
+        <div class="subject-title">Subject Property</div>
+        <div class="subject-input-row">
+          <input type="text" class="subject-input" id="subjectInput" placeholder="Subject property: address or lat,lng" onkeydown="if(event.key==='Enter')setSubjectProperty()">
+          <button class="subject-btn" onclick="setSubjectProperty()">Set</button>
+        </div>
+        <div class="subject-info" id="subjectInfo"></div>
+      </div>
+      <div class="map-controls">
+        <div class="mc-group">
+          <button class="map-btn" title="Zoom in" onclick="map.zoomIn()">+</button>
+          <button class="map-btn" title="Zoom out" onclick="map.zoomOut()">−</button>
+        </div>
+        <div class="mc-group">
+          <button class="map-btn" title="Fit all properties" onclick="resetView()"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+          <button class="map-btn" title="Toggle satellite" onclick="toggleSatellite()" id="satBtn"><span class="map-btn-label">SAT</span></button>
+        </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Properties live in properties.csv (same folder). Edit that file — not this one — to add or change properties.
+let PROPS = [];
+const TYPES = [['Mall','t-mall'],['Retail center','t-retail'],['Land / outparcel','t-land'],['Office','t-office']];
+const TYPE_CLASS = Object.fromEntries(TYPES);
+const TYPE_COLOR = { 't-mall':'#0D1F35', 't-retail':'#2F6FB0', 't-land':'#4E8A5B', 't-office':'#8A5BA8' };
+const CSV_COLS = ['id','name','note','type','address','state','lot_size','lot_owned','building_sf','building_owned','occupancy','noi_2025','zoning','highlights','link_label','link_url','details_url','gmaps_url','lat','lng'];
+
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i+1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += ch;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim() !== ''));
+}
+async function loadProps() {
+  const res = await fetch('properties.csv?v=' + Date.now(), { cache: 'no-store' });
+  if (!res.ok) throw new Error('Could not load properties.csv (' + res.status + ')');
+  const [header, ...rows] = parseCSV((await res.text()).replace(/^﻿/, ''));
+  const cols = header.map(h => h.trim());
+  PROPS = rows.map(r => {
+    const p = {};
+    cols.forEach((col, i) => { p[col] = (r[i] ?? '').trim(); });
+    p.id = parseInt(p.id, 10);
+    p.lat = parseFloat(p.lat); p.lng = parseFloat(p.lng);
+    if (isNaN(p.lat) || isNaN(p.lng)) { p.lat = null; p.lng = null; }
+    p.cls = TYPE_CLASS[p.type] || 't-mall';
+    p.acres = parseFloat((p.lot_size || '').replace(/,/g, '')) || null;
+    return p;
+  }).filter(p => !isNaN(p.id) && p.name);
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
+const cityOf = p => { const parts = (p.address || '').split(','); return parts.length > 1 ? parts[parts.length - 2].trim() : ''; };
+
+let selectedId = null, isSatellite = false;
+let map, lightLayer, satLayer, markers = {}, clusterGroup;
+let subjectMarker = null, radiusCircles = [];
+let filtered = [], visible = [];
+
+function toggleCombo(name, event) {
+  event && event.stopPropagation();
+  const menu = document.getElementById('menu-' + name);
+  document.querySelectorAll('.filter-combo-menu').forEach(m => { if (m !== menu) m.classList.remove('show'); });
+  menu.classList.toggle('show');
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.filter-combo')) document.querySelectorAll('.filter-combo-menu').forEach(m => m.classList.remove('show')); });
+
+map = L.map('map', { center: [39.5, -96], zoom: 4, zoomControl: false, attributionControl: true });
+lightLayer = L.layerGroup([
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxNativeZoom: 16, maxZoom: 19 }),
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19 })
+]).addTo(map);
+satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19 });
+
+clusterGroup = L.markerClusterGroup({
+  showCoverageOnHover: false, zoomToBoundsOnClick: true, spiderfyOnMaxZoom: true,
+  disableClusteringAtZoom: 9, maxClusterRadius: 30,
+  iconCreateFunction: function(cluster) {
+    const count = cluster.getChildCount(), size = count >= 10 ? 44 : 36, r = (size - 4) / 2, c = size / 2;
+    return L.divIcon({ className: 'ct-cluster-wrapper', iconSize: L.point(size, size), html:
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="display:block;overflow:visible;"><circle cx="${c}" cy="${c}" r="${r}" fill="#0D1F35" stroke="#ffffff" stroke-width="2" style="filter: drop-shadow(0 2px 4px rgba(13,31,53,0.4));"/><text x="${c}" y="${c}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="DM Sans, sans-serif" font-size="13" font-weight="700">${count}</text></svg>` });
+  }
+});
+map.addLayer(clusterGroup);
+map.on('moveend zoomend', () => { recomputeVisible(); renderList(); renderStats(); });
+
+function createMarker(p) {
+  const icon = L.divIcon({ className: '', html: `<div class="comp-marker ${p.cls}" data-id="${p.id}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] });
+  const m = L.marker([p.lat, p.lng], { icon, riseOnHover: true, title: p.name });
+  m.bindPopup(buildPopup(p), { maxWidth: 360, minWidth: 300, closeButton: true, autoPan: true });
+  m.on('click', () => selectProp(p.id, false));
+  return m;
+}
+
+function stat(label, val) { return val ? `<div><div class="popup-stat-label">${label}</div><div class="popup-stat-val">${esc(val)}</div></div>` : ''; }
+function buildPopup(p) {
+  const typeLine = [p.type, p.note].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ');
+  const stats = stat('Lot size', p.lot_size) + stat('Lot owned', p.lot_owned) + stat('Building', p.building_sf) + stat('Building owned', p.building_owned) + stat('Occupancy', p.occupancy) + stat('2025 NOI', p.noi_2025);
+  const zoning = p.zoning ? `<div class="popup-zoning"><strong>Zoning:</strong> ${esc(p.zoning)}</div>` : '';
+  const lines = (p.highlights || '').split('\n').filter(l => l.trim());
+  const hl = lines.length
+    ? `<div class="popup-hl-title">Highlights</div><ul class="popup-hl">${lines.map(l => /^\s{2,}/.test(l) ? `<li class="sub">${esc(l.trim())}</li>` : `<li>${esc(l.replace(/^\s*[•\-]\s*/, ''))}</li>`).join('')}</ul>`
+    : '';
+  const links = [
+    safeUrl(p.link_url) ? `<a href="${safeUrl(p.link_url)}" target="_blank" rel="noopener">${esc(p.link_label || 'Link')} ↗</a>` : '',
+    safeUrl(p.details_url) ? `<a href="${safeUrl(p.details_url)}" target="_blank" rel="noopener">Property details ↗</a>` : '',
+    safeUrl(p.gmaps_url) ? `<a href="${safeUrl(p.gmaps_url)}" target="_blank" rel="noopener">Google Maps ↗</a>` : ''
+  ].filter(Boolean).join('');
+  return `<div class="popup-header"><div class="popup-name">${esc(p.name)}</div><div class="popup-addr">${esc(p.address)}</div><div class="popup-meta-header"><strong>${typeLine}</strong></div></div>`
+    + `<div class="popup-body">${stats ? `<div class="popup-grid">${stats}</div>` : ''}${zoning}${hl}${links ? `<div class="popup-links">${links}</div>` : ''}</div>`;
+}
+
+function renderMarkers() {
+  clusterGroup.clearLayers(); markers = {};
+  const arr = [];
+  filtered.forEach(p => { if (p.lat == null) return; const m = createMarker(p); markers[p.id] = m; arr.push(m); });
+  clusterGroup.addLayers(arr);
+}
+function recomputeVisible() {
+  const b = map.getBounds();
+  visible = filtered.filter(p => p.lat != null && (selectedId === p.id || b.contains([p.lat, p.lng])));
+}
+function renderList() {
+  const list = document.getElementById('compList');
+  if (!visible.length) { list.innerHTML = '<div class="empty-state">No properties in this view.<br><span style="color:var(--text2);">Try zooming out or clearing filters.</span></div>'; return; }
+  list.innerHTML = visible.map(p => {
+    const sub = [cityOf(p) + (p.state ? ', ' + p.state : ''), p.note].filter(Boolean).map(esc).join(' · ');
+    const meta = [p.building_sf, p.occupancy ? p.occupancy + ' occupied' : ''].filter(Boolean).map(esc).join(' · ');
+    return `<div class="comp-item ${selectedId === p.id ? 'active' : ''}" onclick="selectProp(${p.id}, true)">
+      <div class="ci-row"><div class="ci-name"><span class="legend-dot" style="background:${TYPE_COLOR[p.cls]}"></span>${esc(p.name)}</div><div class="ci-price">${esc((p.lot_size || '').replace(/\s*\(.*\)/, ''))}</div></div>
+      <div class="ci-row"><div class="ci-sub">${sub}</div><div class="ci-ppu">${esc(p.type)}</div></div>
+      ${meta ? `<div class="ci-row"><div class="ci-meta">${meta}</div></div>` : ''}
+    </div>`;
+  }).join('');
+}
+function renderStats() {
+  const acres = visible.reduce((s, p) => s + (p.acres || 0), 0);
+  const states = new Set(visible.map(p => p.state).filter(Boolean)).size;
+  document.getElementById('statsBar').innerHTML = `<div class="stat"><div class="stat-label">Properties in view</div><div class="stat-val">${visible.length}</div></div><div class="stat"><div class="stat-label">Total acres</div><div class="stat-val">${Math.round(acres).toLocaleString()}</div></div><div class="stat"><div class="stat-label">States</div><div class="stat-val">${states}</div></div>`;
+}
+
+function applyFilters() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const st = document.getElementById('filterState').dataset.value || '';
+  const ty = document.getElementById('filterType').dataset.value || '';
+  const active = (st ? 1 : 0) + (ty ? 1 : 0);
+  document.getElementById('filterState').closest('.filter-combo').classList.toggle('has-value', !!st);
+  document.getElementById('filterType').closest('.filter-combo').classList.toggle('has-value', !!ty);
+  const clearBtn = document.getElementById('clearFiltersBtn');
+  clearBtn.classList.toggle('active', active > 0);
+  clearBtn.textContent = active ? `Clear filters (${active})` : 'Clear filters';
+  filtered = PROPS.filter(p => {
+    if (st && p.state !== st) return false;
+    if (ty && p.type !== ty) return false;
+    if (q) { const hay = `${p.name} ${p.note} ${p.address} ${p.state} ${p.type} ${p.zoning} ${p.highlights}`.toLowerCase(); if (!q.split(/\s+/).every(w => hay.includes(w))) return false; }
+    return true;
+  });
+  filtered.sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
+  renderMarkers(); recomputeVisible(); renderList(); renderStats();
+}
+function setFilter(which, value) {
+  const input = document.getElementById(which === 'state' ? 'filterState' : 'filterType');
+  input.value = value || (which === 'state' ? 'All states' : 'All types');
+  input.dataset.value = value || '';
+  document.querySelectorAll('.filter-combo-menu').forEach(m => m.classList.remove('show'));
+  applyFilters();
+  fitTo(filtered);
+}
+function populateDropdowns() {
+  const count = (k, v) => PROPS.filter(p => p[k] === v).length;
+  const states = [...new Set(PROPS.map(p => p.state).filter(Boolean))].sort();
+  document.getElementById('menu-state').innerHTML = '<div class="opt" onclick="setFilter(\'state\',\'\')">All states</div>' +
+    states.map(s => `<div class="opt" onclick="setFilter('state','${esc(s)}')">${esc(s)} <span style="color:var(--text3);font-size:11px;">(${count('state', s)})</span></div>`).join('');
+  document.getElementById('menu-type').innerHTML = '<div class="opt" onclick="setFilter(\'type\',\'\')">All types</div>' +
+    TYPES.map(([t, c]) => `<div class="opt" onclick="setFilter('type','${esc(t)}')"><span class="legend-dot" style="background:${TYPE_COLOR[c]};border-color:transparent"></span>${esc(t)} <span style="color:var(--text3);font-size:11px;">(${count('type', t)})</span></div>`).join('');
+}
+function fitTo(list) {
+  const pts = list.filter(p => p.lat != null).map(p => [p.lat, p.lng]);
+  if (pts.length === 1) map.flyTo(pts[0], 13, { duration: 0.8 });
+  else if (pts.length) map.flyToBounds(L.latLngBounds(pts), { padding: [60, 60], duration: 0.8, maxZoom: 12 });
+}
+function clearAllFilters() {
+  document.getElementById('searchInput').value = '';
+  ['state', 'type'].forEach(w => { const i = document.getElementById(w === 'state' ? 'filterState' : 'filterType'); i.value = w === 'state' ? 'All states' : 'All types'; i.dataset.value = ''; });
+  applyFilters(); fitTo(PROPS);
+}
+function selectProp(id, panTo) {
+  selectedId = id;
+  Object.entries(markers).forEach(([mid, m]) => { const el = m.getElement()?.querySelector('.comp-marker'); if (el) el.classList.toggle('selected', String(mid) === String(id)); });
+  recomputeVisible(); renderList(); renderStats();
+  const p = PROPS.find(x => x.id === id), marker = markers[id];
+  if (!p || !marker) return;
+  if (clusterGroup.getVisibleParent(marker) !== marker) {
+    clusterGroup.zoomToShowLayer(marker, () => { marker.openPopup(); marker.getElement()?.querySelector('.comp-marker')?.classList.add('selected'); });
+  } else {
+    if (panTo) map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 13), { duration: 0.6 });
+    marker.openPopup();
+  }
+}
+function resetView() { selectedId = null; clearAllFilters(); }
+function toggleSatellite() {
+  isSatellite = !isSatellite;
+  const btn = document.getElementById('satBtn');
+  if (isSatellite) { map.removeLayer(lightLayer); satLayer.addTo(map); btn.classList.add('active'); btn.querySelector('.map-btn-label').textContent = 'MAP'; }
+  else { map.removeLayer(satLayer); lightLayer.addTo(map); btn.classList.remove('active'); btn.querySelector('.map-btn-label').textContent = 'SAT'; }
+}
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar'), btn = document.getElementById('sidebarToggle');
+  const hidden = sidebar.classList.toggle('collapsed');
+  document.body.classList.toggle('sidebar-hidden', hidden);
+  btn.textContent = hidden ? '›' : '‹';
+  setTimeout(() => map.invalidateSize(), 280);
+}
+async function setSubjectProperty() {
+  const input = document.getElementById('subjectInput').value.trim(), info = document.getElementById('subjectInfo');
+  if (!input) return;
+  const ll = input.match(/^(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)$/);
+  let lat, lng, label;
+  if (ll) { lat = parseFloat(ll[1]); lng = parseFloat(ll[2]); label = `${lat.toFixed(4)}, ${lng.toFixed(4)}`; }
+  else {
+    info.textContent = 'Looking up address...'; info.classList.add('show');
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(input)}`, { headers: { 'Accept': 'application/json' } });
+      const d = await r.json();
+      if (d && d.length) { lat = parseFloat(d[0].lat); lng = parseFloat(d[0].lon); label = d[0].display_name.split(',').slice(0, 3).join(','); }
+      else { info.innerHTML = '<span style="color:#B00">Address not found.</span>'; return; }
+    } catch (e) { info.innerHTML = '<span style="color:#B00">Lookup failed. Try lat,lng format.</span>'; return; }
+  }
+  clearSubject(true);
+  subjectMarker = L.marker([lat, lng], { icon: L.divIcon({ className: '', html: '<div class="subject-marker"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: 1000 }).addTo(map);
+  [1, 3, 5].forEach((mi, i) => radiusCircles.push(L.circle([lat, lng], { radius: mi * 1609.34, color: '#C8993A', weight: 1.5, fillOpacity: 0.04 + i * 0.01, fillColor: '#C8993A', dashArray: i ? '4,4' : '', interactive: false }).addTo(map)));
+  map.flyToBounds(radiusCircles[2].getBounds(), { padding: [40, 40], duration: 0.8 });
+  info.innerHTML = `<strong>Set:</strong> ${esc(label)}<br><span style="color:var(--text3);">1 / 3 / 5 mile rings shown</span><span class="subject-clear" onclick="clearSubject()">clear</span>`;
+  info.classList.add('show');
+}
+function clearSubject(keepInput) {
+  if (subjectMarker) map.removeLayer(subjectMarker);
+  radiusCircles.forEach(c => map.removeLayer(c)); radiusCircles = []; subjectMarker = null;
+  if (!keepInput) { document.getElementById('subjectInfo').classList.remove('show'); document.getElementById('subjectInput').value = ''; }
+}
+function csvEscape(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function downloadCSV() {
+  const rows = [CSV_COLS.join(',')].concat(visible.map(p => CSV_COLS.map(c => csvEscape(p[c])).join(',')));
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'development_opportunities.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+document.getElementById('searchInput').addEventListener('input', applyFilters);
+document.getElementById('filterState').dataset.value = '';
+document.getElementById('filterType').dataset.value = '';
+loadProps().then(() => { populateDropdowns(); applyFilters(); fitTo(PROPS); })
+  .catch(err => { console.error(err); document.getElementById('compList').innerHTML = '<div class="empty-state">Couldn\'t load properties.csv.<br><span style="color:var(--text2);">' + esc(err.message) + '</span></div>'; });
+</script>
+</body>
+</html>
